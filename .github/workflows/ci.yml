@@ -90,7 +90,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download model-v1.0.1 \
+          gh release download model-v1.0.3 \
             --repo "$GITHUB_REPOSITORY" \
             --pattern "ticketrouter-model-v1.zip" \
             --dir release
