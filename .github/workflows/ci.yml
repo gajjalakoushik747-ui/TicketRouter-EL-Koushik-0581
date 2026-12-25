@@ -119,7 +119,6 @@ jobs:
         with:
           context: .
           push: true
-          tags: |
-            ghcr.io/${{ github.repository }}:latest
-            ghcr.io/${{ github.repository }}:${{ github.sha }}
-
+      tags: |
+            ghcr.io/${{ github.repository_owner }}/ticketrouter-el-koushik-0581:latest
+            ghcr.io/${{ github.repository_owner }}/ticketrouter-el-koushik-0581:${{ github.sha }}
