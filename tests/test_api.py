@@ -1,20 +1,18 @@
-
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app import main as main_module
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    # Use an isolated temporary SQLite database
     db_path = tmp_path / "test_ticketrouter.db"
     monkeypatch.setenv("TICKETROUTER_DB", str(db_path))
 
     from app.database import init_db
     init_db()
 
-    # Mock the ML predictor
     class MockPredictor:
         def predict(self, text):
             return {
@@ -28,15 +26,15 @@ def client(tmp_path, monkeypatch):
                 "inference_latency_ms": 5.0,
             }
 
+    # Replace the real predictor before FastAPI startup
+    monkeypatch.setattr(main_module, "TicketPredictor", MockPredictor)
+
     with TestClient(app) as test_client:
-        # Override the real predictor after FastAPI lifespan startup
-        app.state.predictor = MockPredictor()
         yield test_client
 
 
 def test_health_endpoint(client):
     response = client.get("/health")
-
     assert response.status_code == 200
     assert response.json()["status"] == "healthy"
     assert response.json()["model_loaded"] is True
@@ -52,7 +50,6 @@ def test_create_ticket(client):
     }
 
     response = client.post("/api/tickets", json=payload)
-
     assert response.status_code == 201
 
     data = response.json()
@@ -74,7 +71,6 @@ def test_get_ticket(client):
     ticket_id = created.json()["id"]
 
     response = client.get(f"/api/tickets/{ticket_id}")
-
     assert response.status_code == 200
     assert response.json()["id"] == ticket_id
 
@@ -90,7 +86,6 @@ def test_list_tickets(client):
     client.post("/api/tickets", json=payload)
 
     response = client.get("/api/tickets")
-
     assert response.status_code == 200
     assert response.json()["count"] == 1
     assert len(response.json()["tickets"]) == 1
@@ -106,13 +101,11 @@ def test_invalid_priority(client):
     }
 
     response = client.post("/api/tickets", json=payload)
-
     assert response.status_code == 400
     assert response.json()["detail"] == "Invalid priority"
 
 
 def test_missing_ticket(client):
     response = client.get("/api/tickets/99999")
-
     assert response.status_code == 404
     assert response.json()["detail"] == "Ticket not found"
