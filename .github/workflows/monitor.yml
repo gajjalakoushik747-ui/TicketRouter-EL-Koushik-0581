@@ -2,7 +2,6 @@ name: TicketRouter Evidently Monitoring
 
 on:
   schedule:
-    # Daily at 08:00 IST (02:30 UTC)
     - cron: "30 2 * * *"
   workflow_dispatch:
 
@@ -36,6 +35,8 @@ jobs:
           pip install -r requirements-monitor.txt
 
       - name: Run Evidently monitoring
+        env:
+          TICKETROUTER_API_URL: "https://ticketrouter-el-koushik-0581-backend.onrender.com/api/tickets"
         run: |
           python -m src.monitor
 
@@ -47,51 +48,35 @@ jobs:
           import json
           import os
 
-          files = sorted(
-              glob.glob("reports/monitoring_status_*.json")
-          )
-
-          if not files:
-              print("No monitoring JSON report was generated.")
-              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-                  f.write("## TicketRouter Monitoring\n\n")
-                  f.write("Monitoring did not produce a JSON report.\n")
-              raise SystemExit(0)
-
-          with open(files[-1]) as f:
-              data = json.load(f)
-
-          lines = [
-              "# TicketRouter Evidently Monitoring",
-              "",
-              f"**Status:** {data['status']}",
-              "",
-              f"- Reference records: {data['reference_records']}",
-              f"- Current records: {data['current_records']}",
-              f"- Drifted columns: {data['drifted_columns']}/{data['total_columns']}",
-              f"- Drift share: {data['drift_share']:.2%}",
-              "",
-              "| Feature | Score | Threshold | Drift |",
-              "|---|---:|---:|---|",
-          ]
-
-          for feature in data["features"]:
-              lines.append(
-                  f"| {feature['feature']} | "
-                  f"{feature['drift_score']:.4f} | "
-                  f"{feature['threshold']:.2f} | "
-                  f"{'Yes' if feature['drift_detected'] else 'No'} |"
-              )
+          files = sorted(glob.glob("reports/monitoring_status_*.json"))
 
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write("\n".join(lines) + "\n")
+              f.write("# TicketRouter Monitoring\n\n")
+
+              if not files:
+                  f.write("No monitoring JSON report was generated.\n")
+                  raise SystemExit(0)
+
+              with open(files[-1]) as report:
+                  data = json.load(report)
+
+              f.write(f"**Status:** {data['status']}\n\n")
+              f.write(f"- Reference records: {data['reference_records']}\n")
+              f.write(f"- Current records: {data['current_records']}\n")
+              f.write(f"- Drifted columns: {data['drifted_columns']}\n")
+
+              drift_share = data.get("drift_share")
+              if drift_share is not None:
+                  f.write(f"- Drift share: {drift_share:.2%}\n")
+              else:
+                  f.write("- Drift share: Not calculated (insufficient data)\n")
           PY
 
-      - name: Upload Evidently reports
+      - name: Upload monitoring reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ticketrouter-evidently-${{ github.run_number }}
+          name: ticketrouter-monitoring-${{ github.run_number }}
           path: reports/
           if-no-files-found: warn
           retention-days: 30
